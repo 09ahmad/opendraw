@@ -31,4 +31,4 @@ RUN pnpm run build:http
 
 EXPOSE 8080
 
-CMD ["pnpm", "run", "start:http"]
+CMD sh -c "pnpm run db:migrate && pnpm run start:http"
