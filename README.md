@@ -12,6 +12,18 @@
 
 ---
 
+## 🎬 Demo
+
+<div align="center">
+
+[![MeetDraw Demo Video](https://drive.google.com/thumbnail?id=1uwfgeIWJdDHMCxktbrbDZeKirTgm3k2E&sz=w1280)](https://drive.google.com/file/d/1uwfgeIWJdDHMCxktbrbDZeKirTgm3k2E/view)
+
+*Click the thumbnail to watch the demo video*
+
+</div>
+
+---
+
 ## 🎨 Features
 
 - **Real-time Collaborative Drawing** - Draw simultaneously with multiple users in real-time using WebSocket connections
@@ -298,14 +310,14 @@ pnpm typecheck        # TypeScript type checking
 
 ### Using Docker Compose
 
-1. **Update configuration** in `docker-compose.deployment.yml`:
+1. **Update configuration** in `docker-compose.yml`:
    - Change PostgreSQL credentials
    - Update `JWT_SECRET` and other secrets
    - Configure domain URLs
 
 2. **Build and deploy**
 ```bash
-docker-compose -f docker-compose.deployment.yml up -d
+docker-compose up -d
 ```
 
 3. **Services deployed**:
@@ -321,7 +333,7 @@ docker-compose -f docker-compose.deployment.yml up -d
 
 ### Environment Variables for Production
 
-Update these in `docker-compose.deployment.yml` or use environment files:
+Update these in `docker-compose.yml` or use environment files:
 
 ```env
 # Database
