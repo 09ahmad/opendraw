@@ -8,7 +8,7 @@ import {
 } from "@workspace/ui/components/card";
 import { GiAlienFire, GiJetFighter } from "react-icons/gi";
 import { useAppSelector } from "@/lib/hooks/redux";
-import { redirect } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { BiChevronDown, BiLogOut } from "react-icons/bi";
 import {
   Tooltip,
@@ -19,6 +19,8 @@ import { signoutAction } from "@/actions/authActions";
 import { useEffect } from "react";
 
 const UserCard = () => {
+  const router = useRouter();
+
   let user = useAppSelector((state) => state.app.user);
   const rooms = useAppSelector((state) => state.app.rooms);
 
@@ -49,9 +51,10 @@ const UserCard = () => {
               <TooltipContent side="bottom" className="">
                 <button
                   className="flex items-center gap-1 cursor-pointer"
-                  onClick={() => {
-                    signoutAction();
-                    redirect("/signin");
+                  onClick={async () => {
+                    sessionStorage.removeItem("user");
+                    await signoutAction();
+                    router.push("/signin");
                   }}
                 >
                   <BiLogOut size={14} />

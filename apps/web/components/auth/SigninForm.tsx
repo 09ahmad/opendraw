@@ -16,7 +16,7 @@ import { signinAction } from "@/actions/authActions";
 import { useFormStatus } from "react-dom";
 import { useActionState, useEffect } from "react";
 import { BiInfoCircle } from "react-icons/bi";
-import { redirect } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { RequestCookie } from "next/dist/compiled/@edge-runtime/cookies";
 import { setUser } from "@/lib/features/meetdraw/appSlice";
 import { useAppDispatch, useAppSelector } from "@/lib/hooks/redux";
@@ -46,14 +46,11 @@ export default function SigninForm({
   const [state, formAction] = useActionState(signinAction, initialState);
   const userState = useAppSelector((state) => state.app.user);
   const dispatch = useAppDispatch();
+  const router = useRouter();
 
   useEffect(() => {
-    const sessionUser = sessionStorage.getItem("user");
-
-    if (sessionUser && jwtCookie && jwtCookie.value) {
-      dispatch(setUser(JSON.parse(sessionUser)));
-      redirect("/home");
-    } else if (state.user) {
+    if (state.user) {
+      // Fresh login: always update sessionStorage with the new user
       const user = {
         id: state.user.id,
         name: state.user.name,
@@ -61,14 +58,21 @@ export default function SigninForm({
       };
       sessionStorage.setItem("user", JSON.stringify(user));
       dispatch(setUser(user));
+    } else {
+      // No fresh login — check if already authenticated via session + cookie
+      const sessionUser = sessionStorage.getItem("user");
+      if (sessionUser && jwtCookie && jwtCookie.value) {
+        dispatch(setUser(JSON.parse(sessionUser)));
+        router.push("/home");
+      }
     }
-  }, [state.user]);
+  }, [state.user, router]);
 
   useEffect(() => {
     if (jwtCookie && jwtCookie.value && userState !== null) {
-      redirect("/home");
+      router.push("/home");
     }
-  }, [userState]);
+  }, [userState, router]);
 
   return (
     <Card className="w-full max-w-sm rounded-lg z-2 font-cabinet-grotesk tracking-wide">

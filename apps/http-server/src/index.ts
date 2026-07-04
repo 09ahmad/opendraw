@@ -18,9 +18,14 @@ app.use(
   })
 );
 
+app.get("/api/v1/health", (_req, res) => {
+  res.status(200).json({ status: "ok" });
+});
+
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/room", roomRouter);
 app.use("/api/v1/content", contentRouter);
+
 
 app.listen(parseInt(process.env.PORT || "3001"), () => {
   console.log(`Server is running on port ${process.env.PORT}`);

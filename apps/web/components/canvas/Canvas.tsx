@@ -51,7 +51,7 @@ import {
 import { TbZoom } from "react-icons/tb";
 import { GrRedo, GrUndo } from "react-icons/gr";
 import { AiOutlineHome } from "react-icons/ai";
-import { redirect } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useAppDispatch, useAppSelector } from "@/lib/hooks/redux";
 import { setUser } from "@/lib/features/meetdraw/appSlice";
 import { useWebSocket } from "@/lib/hooks/websocket";
@@ -65,10 +65,11 @@ import {
 import { fetchAllDraws } from "@/actions/contentActions";
 
 const Canvas = ({ roomId, token }: { roomId: string; token: string }) => {
+  const router = useRouter();
   const [showChatBar, setShowChatBar] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isClient, setIsClient] = useState(false);
-  const { socket, isLoading, isError } = useWebSocket(
+  const { socket, isLoading, isError, messageCallbackRef } = useWebSocket(
     `${process.env.NEXT_PUBLIC_WS_URL}?token=${token}`
   );
   const [serverReady, setServerReady] = useState(false);
@@ -159,7 +160,7 @@ const Canvas = ({ roomId, token }: { roomId: string; token: string }) => {
 
   useEffect(() => {
     if (!token) {
-      redirect("/signin");
+      router.push("/signin");
     }
 
     if (!user) {
@@ -177,45 +178,45 @@ const Canvas = ({ roomId, token }: { roomId: string; token: string }) => {
     fetchDraws();
   }, [user, token, dispatch]);
 
-  useEffect(() => {
-    if (user && socket && !isLoading && !isError) {
-      if (serverReady) {
-        const connectMessage: WebSocketMessage = {
-          type: "connect_room",
-          roomId: roomId,
-          userId: user.id,
-        };
-        socket.send(JSON.stringify(connectMessage));
-      }
-
-      socket.onmessage = (event) => {
-        const data = JSON.parse(event.data);
-
-        switch (data.type) {
-          case "connection_ready":
-            setServerReady(true);
-            break;
-          case "error_message":
-            toast.error(data.content, {
-              description: "Please try again",
-            });
-            break;
-          case "chat_message":
-            const message = JSON.parse(data.content);
-            if (message.userId !== user?.id) {
-              unreadMessagesRef.current = true;
-            }
-            setChatMessages((prev) => [...prev, message]);
-            break;
-          case "draw":
-            if (data.userId === user?.id) {
-              return;
-            }
-            const action = JSON.parse(data.content);
-            diagrams.current = performAction(action, diagrams.current);
-            break;
+  // Set the message handler DURING RENDER (synchronously), so it is always
+  // current before any WebSocket message arrives — no race with useEffect timing.
+  messageCallbackRef.current = (event) => {
+    const data = JSON.parse(event.data);
+    switch (data.type) {
+      case "connection_ready":
+        setServerReady(true);
+        break;
+      case "error_message":
+        toast.error(data.content, {
+          description: "Please try again",
+        });
+        break;
+      case "chat_message": {
+        const message = JSON.parse(data.content);
+        if (message.userId !== user?.id) {
+          unreadMessagesRef.current = true;
         }
+        setChatMessages((prev) => [...prev, message]);
+        break;
+      }
+      case "draw": {
+        if (data.userId === user?.id) return;
+        const action = JSON.parse(data.content);
+        diagrams.current = performAction(action, diagrams.current);
+        break;
+      }
+    }
+  };
+
+  // Send connect_room once server confirms it's ready, disconnect on cleanup.
+  useEffect(() => {
+    if (user && socket && !isLoading && !isError && serverReady) {
+      const connectMessage: WebSocketMessage = {
+        type: "connect_room",
+        roomId: roomId,
+        userId: user.id,
       };
+      socket.send(JSON.stringify(connectMessage));
     }
 
     return () => {
@@ -229,6 +230,7 @@ const Canvas = ({ roomId, token }: { roomId: string; token: string }) => {
       }
     };
   }, [user, socket, isLoading, isError, roomId, serverReady]);
+
 
   useEffect(() => {
     const fetchMessages = async () => {
@@ -1470,7 +1472,7 @@ const Canvas = ({ roomId, token }: { roomId: string; token: string }) => {
               className={`bg-transparent relative p-2 hover:bg-green-600/20 cursor-pointer`}
               onClick={() => {
                 closeSocket();
-                redirect("/home");
+                router.push("/home");
               }}
             >
               <AiOutlineHome className="text-white" size="18" />

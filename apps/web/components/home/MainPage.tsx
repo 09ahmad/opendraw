@@ -10,7 +10,7 @@ import CreateRoomView from "./CreateRoomView";
 import JoinRoomView from "./JoinRoomView";
 import { RequestCookie } from "next/dist/compiled/@edge-runtime/cookies";
 import { useAppDispatch, useAppSelector } from "@/lib/hooks/redux";
-import { redirect } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   setHomeView,
   setRooms,
@@ -28,29 +28,36 @@ const MainPage = ({
 }: {
   jwtCookie: RequestCookie;
   rooms: Room[];
-  userInfo: User;
+  userInfo: User | null;
 }) => {
   const userState = useAppSelector((state) => state.app.user);
   const dispatch = useAppDispatch();
+  const router = useRouter();
+
 
   useEffect(() => {
     if (!jwtCookie || !jwtCookie.value) {
-      redirect("/signin");
+      router.push("/signin");
     }
-    if (!userState) {
-      const user = JSON.parse(sessionStorage.getItem("user")!);
-      if (user) {
-        dispatch(setUser(user));
-      } else if (userInfo) {
-        let newUserInfo: User = {
-          id: userInfo.id,
-          name: userInfo.name,
-          username: userInfo.username,
-        };
-        dispatch(setUser(newUserInfo));
+    // Always trust the server response as ground truth for the logged-in user
+    if (userInfo) {
+      const newUserInfo: User = {
+        id: userInfo.id,
+        name: userInfo.name,
+        username: userInfo.username,
+      };
+      // Update sessionStorage and Redux with fresh server data
+      sessionStorage.setItem("user", JSON.stringify(newUserInfo));
+      dispatch(setUser(newUserInfo));
+    } else if (!userState) {
+      // Server fetch failed — fall back to sessionStorage
+      const cached = JSON.parse(sessionStorage.getItem("user") || "null");
+      if (cached) {
+        dispatch(setUser(cached));
       }
     }
-  }, [jwtCookie, userState]);
+  }, [jwtCookie]);
+
 
   const homeRef = useRef<HTMLDivElement>(null);
 
@@ -69,10 +76,17 @@ const MainPage = ({
     const homeDivCurrent = homeRef.current;
     if (!homeDivCurrent) return;
 
-    dispatch(setRooms(rooms));
-
     homeDivCurrent.addEventListener("mousemove", handleMouseMove);
+    return () => {
+      homeDivCurrent.removeEventListener("mousemove", handleMouseMove);
+    };
   }, []);
+
+  useEffect(() => {
+    // Always sync rooms from server data (handles account switching)
+    dispatch(setRooms(rooms));
+  }, [rooms]);
+
 
   return (
     <div

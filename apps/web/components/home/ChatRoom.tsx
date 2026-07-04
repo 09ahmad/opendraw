@@ -5,7 +5,7 @@ import { setHomeView } from "@/lib/features/meetdraw/appSlice";
 import { useWebSocket } from "@/lib/hooks/websocket";
 import { RequestCookie } from "next/dist/compiled/@edge-runtime/cookies";
 import { useEffect, useRef, useState } from "react";
-import { redirect } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Button } from "@workspace/ui/components/button";
 import { IoSend } from "react-icons/io5";
 import { WebSocketMessage } from "@workspace/common";
@@ -31,6 +31,7 @@ const ChatRoom = ({ jwtCookie }: { jwtCookie: RequestCookie }) => {
   const userState = useAppSelector((state) => state.app.user);
   const [serverReady, setServerReady] = useState(false);
   const dispatch = useAppDispatch();
+  const router = useRouter();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [messages, setMessages] = useState<Message[]>();
   const chatDivRef = useRef<HTMLDivElement>(null);
@@ -38,6 +39,34 @@ const ChatRoom = ({ jwtCookie }: { jwtCookie: RequestCookie }) => {
   const [showBadge, setShowBadge] = useState<boolean>(false);
   const [lastSrNo, setLastSrNo] = useState<number>();
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+
+  // MUST be called unconditionally before any early returns (React Rules of Hooks)
+  const { socket, isLoading, isError, messageCallbackRef } = useWebSocket(
+    userState && activeRoom
+      ? `${process.env.NEXT_PUBLIC_WS_URL}?token=${jwtCookie.value}`
+      : ""
+  );
+
+  // Set the message handler DURING RENDER (synchronously) so it is always
+  // current before any WebSocket message arrives — no race with useEffect timing.
+  messageCallbackRef.current = (event) => {
+    const data = JSON.parse(event.data);
+    switch (data.type) {
+      case "connection_ready":
+        setServerReady(true);
+        break;
+      case "error_message":
+        toast.error(data.content, {
+          description: "Please try again",
+        });
+        break;
+      case "chat_message": {
+        const message = JSON.parse(data.content);
+        setMessages((prev) => [...(prev || []), message]);
+        break;
+      }
+    }
+  };
 
   useEffect(() => {
     const fetchMoreMessages = async (): Promise<void> => {
@@ -109,11 +138,17 @@ const ChatRoom = ({ jwtCookie }: { jwtCookie: RequestCookie }) => {
     };
   }, [messages]);
 
+  useEffect(() => {
+    if (!userState) {
+      toast.error("Please sign in to chat", {
+        description: "You must be signed in to chat",
+      });
+      router.push("/signin");
+    }
+  }, [userState, router]);
+
   if (!userState) {
-    toast.error("Please sign in to chat", {
-      description: "You must be signed in to chat",
-    });
-    redirect("/signin");
+    return null;
   }
 
   if (!activeRoom) {
@@ -123,10 +158,6 @@ const ChatRoom = ({ jwtCookie }: { jwtCookie: RequestCookie }) => {
     dispatch(setHomeView("meetdraws"));
     return null;
   }
-
-  const { socket, isLoading, isError } = useWebSocket(
-    `${process.env.NEXT_PUBLIC_WS_URL}?token=${jwtCookie.value}`
-  );
 
   useEffect(() => {
     async function fetchMessage() {
@@ -165,41 +196,15 @@ const ChatRoom = ({ jwtCookie }: { jwtCookie: RequestCookie }) => {
     }
   };
 
+  // Send connect_room once server confirms it's ready, disconnect on cleanup.
   useEffect(() => {
-    if (socket && !isLoading && !isError) {
-      if (serverReady) {
-        const connectMessage: WebSocketMessage = {
-          type: "connect_room",
-          roomId: activeRoom.id,
-          userId: userState.id,
-        };
-        socket.send(JSON.stringify(connectMessage));
-      }
-
-      socket.onmessage = (event) => {
-        const data = JSON.parse(event.data);
-
-        switch (data.type) {
-          case "connection_ready":
-            setServerReady(true);
-            break;
-          case "error_message":
-            toast.error(data.content, {
-              description: "Please try again",
-            });
-            break;
-          case "chat_message":
-            const message = JSON.parse(data.content);
-            if (!messages) {
-              toast.error("Some error occured please refresh");
-              return;
-            }
-            setMessages((prev) => {
-              return [...(prev || []), message];
-            });
-            break;
-        }
+    if (socket && !isLoading && !isError && serverReady) {
+      const connectMessage: WebSocketMessage = {
+        type: "connect_room",
+        roomId: activeRoom.id,
+        userId: userState.id,
       };
+      socket.send(JSON.stringify(connectMessage));
     }
     const handleShortcuts = (e: KeyboardEvent) => {
       if (e.metaKey && e.key === "Enter") {
@@ -227,9 +232,8 @@ const ChatRoom = ({ jwtCookie }: { jwtCookie: RequestCookie }) => {
     activeRoom.id,
     userState.id,
     serverReady,
-    messages,
-    lastSrNo,
   ]);
+
 
   if (isError) {
     return (

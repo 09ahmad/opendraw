@@ -15,6 +15,12 @@ services:
       - FRONTEND_ORIGIN=http://frontend:3000
     depends_on:
       - db
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/api/v1/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
 
   frontend:
     build:
@@ -31,9 +37,12 @@ services:
       - NEXT_PUBLIC_WS_URL=ws://localhost:8080/
       - DATABASE_URL=postgresql://meetdraw:password@postgres:5432/meetdraw
     depends_on:
-      - backend
-      - ws
-      - db
+      backend:
+        condition: service_healthy
+      ws:
+        condition: service_started
+      db:
+        condition: service_started
 
   ws:
     build:
